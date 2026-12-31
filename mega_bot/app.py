@@ -556,6 +556,9 @@ class MegaBot:
                 await self.safe_send(chat_id, text, keyboard)
 
     async def run(self, poll_timeout: int = 25) -> None:
+        # Ensure feature-owned tables exist before the first update reaches handlers.
+        # SpyGameManager.ensure_tables() is idempotent and preserves existing game data.
+        await self.spy.ensure_tables()
         await self._startup_checks()
         self._started_at = time.time()
         try:
