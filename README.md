@@ -1,3 +1,7 @@
+> **Local PostgreSQL / Termux:** The bot supports a PostgreSQL server running on the same device. See [LOCAL_POSTGRES.md](LOCAL_POSTGRES.md). Run `pkg install postgresql`, then `bash scripts/setup_termux_postgres.sh`; this prepares separate `mega_bot` and `world_war` databases. Keep tokens and database passwords in a private `.env` file. Do not commit `.env`. The database files live in Termux app storage, not in this repository.
+
+---
+
 # MEGA BOT — Bale + PostgreSQL + Railway
 
 ربات اجتماعی بله با پنل‌های دسته‌بندی‌شده‌ی `/admin` و `/owner`، تنظیم دسترسی ادمین‌ها، آمار، جست‌وجوی کاربر/گروه، بن داخلی همراه کد پیگیری، مدیریت متن «درباره ما» و اعضای تیم توسعه، و چند بازی گروهی.
