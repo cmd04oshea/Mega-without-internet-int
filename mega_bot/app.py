@@ -15,7 +15,6 @@ from .profanity import contains_profanity, extract_urls, text_similarity, collap
 from .anti_abuse import detect_links, detect_advertisement, message_has_link, message_is_ad
 from . import schedule_lock as schlock
 from . import levels as level_mod
-from . import tts as tts_mod
 from . import font_styles as font_mod
 from . import time_literary as time_mod
 from . import hafez_content as hafez_mod
@@ -2011,11 +2010,6 @@ class MegaBot:
             return
 
         # ── Locks / anti-spam panel
-        # TTS: «ویس» / «ویس تست» / «ویس متن دلخواه» (any length)
-        if text == 'ویس' or text.startswith('ویس '):
-            await self._cmd_voice_tts(chat_id, uid, text, msg)
-            return
-
         if is_group and text in ('لول', 'لول من', 'level'):
             await self._cmd_level_profile(chat_id, uid, user, msg, mode='level')
             return
@@ -4258,9 +4252,6 @@ class MegaBot:
         ('🏅 لول و پروفایل',
          'در گروه: `لول` یا `پروفایل`\n'
          'با چت کردن XP جمع می‌شود؛ هر گروه مستقل است.'),
-        ('🎤 ویس',
-         '`ویس متن دلخواه` — تبدیل متن به صدا\n'
-         'فارسی کوتاه: Piper | فارسی بلند/انگلیسی: موتور آنلاین'),
         ('📜 فال و 😂 جوک',
          '• `فال` — یک فال حافظ در روز (۱۲ ظهر تهران)\n'
          '• `جوک` — جوک تصادفی'),
@@ -4749,105 +4740,6 @@ class MegaBot:
             await self.safe_send(chat_id, body, reply_to=reply_to)
         except Exception:
             log.debug('level-up announce failed', exc_info=True)
-
-
-    async def _cmd_voice_tts(self, chat_id: int, uid: int, text: str, msg: dict) -> None:
-        """«ویس متن…» or reply+«ویس». Runs synthesis in background (not killed by update timeout)."""
-        raw = (text or '').strip()
-        body = ''
-        if raw == 'ویس تست':
-            body = 'تست'
-        elif raw == 'ویس':
-            body = ''
-        elif raw.startswith('ویس ') or raw.startswith('ویس\n'):
-            body = raw[3:].strip()
-        elif raw.startswith('ویس'):
-            body = raw[3:].strip()
-
-        if not body:
-            replied = msg.get('reply_to_message') or {}
-            body = (replied.get('text') or replied.get('caption') or '').strip()
-        if not body:
-            await self.safe_send(
-                chat_id,
-                '🎙 بعد از «ویس» متن را بنویس.\n'
-                'مثال: ویس سلام خوبی؟\n'
-                'یا روی یک پیام ریپلای کن و فقط بنویس: ویس',
-                reply_to=msg.get('message_id'),
-                parse_mode=None,
-            )
-            return
-
-        body = tts_mod.normalize_tts_text(body)
-        if not body:
-            await self.safe_send(chat_id, '❌ متن خالی است.', reply_to=msg.get('message_id'), parse_mode=None)
-            return
-        note = ''
-        if len(body) > tts_mod.MAX_CHARS:
-            body = body[: tts_mod.MAX_CHARS]
-            note = f' (تا {tts_mod.MAX_CHARS} کاراکتر)'
-
-        est = tts_mod.estimate_duration_sec(body)
-        reply_to = msg.get('message_id')
-        await self.safe_send(
-            chat_id,
-            f'🎙 در حال ساخت ویس… حدود {est} ثانیه{note}\nلطفاً چند لحظه صبر کن.',
-            reply_to=reply_to,
-            parse_mode=None,
-        )
-
-        async def _job() -> None:
-            try:
-                timeout = min(300.0, 45.0 + len(body) / 10.0)
-                data, filename = await asyncio.wait_for(
-                    tts_mod.synthesize_persian(body), timeout=timeout,
-                )
-                if not data or len(data) < 50:
-                    await self.safe_send(chat_id, '❌ فایل صوتی خالی بود.', reply_to=reply_to, parse_mode=None)
-                    return
-                caption = '🎤 ویس MEGA BOT'
-                try:
-                    if len(data) > 900_000 or est >= 60:
-                        await self.api.send_audio_bytes(chat_id, data, filename=filename, caption=caption)
-                    else:
-                        await self.api.send_voice_bytes(
-                            chat_id, data, filename=filename, caption=caption, duration=est,
-                        )
-                except Exception as send_exc:
-                    log.warning('send_voice failed, try audio: %s', type(send_exc).__name__)
-                    try:
-                        await self.api.send_audio_bytes(
-                            chat_id, data, filename=filename or 'voice.mp3', caption=caption,
-                        )
-                    except Exception as send2:
-                        log.exception('send audio failed')
-                        await self.safe_send(
-                            chat_id,
-                            f'❌ ارسال ویس ممکن نشد: {self._short(send2)}',
-                            reply_to=reply_to,
-                            parse_mode=None,
-                        )
-            except asyncio.TimeoutError:
-                await self.safe_send(
-                    chat_id,
-                    '❌ ساخت ویس بیش از حد طول کشید. متن کوتاه‌تر بفرست.',
-                    reply_to=reply_to,
-                    parse_mode=None,
-                )
-            except Exception as exc:
-                log.exception('TTS job failed')
-                await self.safe_send(
-                    chat_id,
-                    f'❌ ساخت ویس ناموفق بود: {self._short(exc)}',
-                    reply_to=reply_to,
-                    parse_mode=None,
-                )
-
-        task = asyncio.create_task(_job(), name=f'tts-{chat_id}')
-        if not hasattr(self, '_bg_tasks'):
-            self._bg_tasks = set()
-        self._bg_tasks.add(task)
-        task.add_done_callback(self._bg_tasks.discard)
 
 
     async def _cmd_level_profile(
